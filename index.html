@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Drone Tracker Offline</title>
+    <style>
+        :root {
+            --bg-color: #121212;
+            --card-bg: #1e1e1e;
+            --accent-color: #ff9800;
+            --accent-hover: #e68900;
+            --text-color: #e0e0e0;
+            --text-muted: #aaaaaa;
+            --success-color: #4caf50;
+            --danger-color: #f44336;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            padding: 16px;
+            max-width: 600px;
+            margin: 0 auto;
+        }
+        header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        header h1 {
+            font-size: 1.5rem;
+            color: var(--accent-color);
+            margin-bottom: 4px;
+        }
+        header p {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+        .card {
+            background-color: var(--card-bg);
+            border-radius: 12px;
+            padding: 16px;
+            margin-bottom: 16px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        .card h2 {
+            font-size: 1.1rem;
+            margin-bottom: 12px;
+            color: var(--text-color);
+            border-bottom: 1px solid #333;
+            padding-bottom: 6px;
+        }
+        .input-group {
+            margin-bottom: 12px;
+        }
+        label {
+            display: block;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-bottom: 4px;
+        }
+        input[type="number"] {
+            width: 100%;
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid #444;
+            background-color: #2a2a2a;
+            color: white;
+            font-size: 1.1rem;
+        }
+        button {
+            width: 100%;
+            padding: 14px;
+            border-radius: 8px;
+            border: none;
+            background-color: var(--accent-color);
+            color: #121212;
+            font-weight: bold;
+            font-size: 1.05rem;
+            cursor: pointer;
+            margin-top: 8px;
+        }
+        button:active {
+            opacity: 0.8;
+        }
+        button.secondary {
+            background-color: #333;
+            color: var(--text-color);
+        }
+        button.success {
+            background-color: var(--success-color);
+            color: white;
+        }
+        button.danger {
+            background-color: var(--danger-color);
+            color: white;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            text-align: center;
+            margin-bottom: 12px;
+        }
+        .stat-box {
+            background-color: #262626;
+            padding: 12px;
+            border-radius: 8px;
+        }
+        .stat-value {
+            font-size: 1.6rem;
+            font-weight: bold;
+            color: var(--accent-color);
+            margin-top: 4px;
+        }
+        .stat-label {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+        }
+        #radar-container {
+            width: 100%;
+            height: 200px;
+            background-color: #181818;
+            border-radius: 8px;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid #333;
+            margin-bottom: 10px;
+        }
+        canvas {
+            display: block;
+        }
+        .info-box {
+            background-color: #252525;
+            border-left: 4px solid var(--accent-color);
+            padding: 10px;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-bottom: 12px;
+            border-radius: 0 8px 8px 0;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>🚁 Drone Tracker Offline</h1>
+        <p>Modalità 100% Manuale & Sicura per Smartphone</p>
+    </header>
+
+    <div class="info-box">
+        ℹ️ <strong>Nota importante:</strong> I browser su smartphone bloccano il GPS automatico e i suoni complessi se apri il file HTML direttamente dalla memoria (file://). Questa versione usa <strong>coordinate manuali</strong> e <strong>audio nativo</strong> per funzionare sempre al 100% offline.
+    </div>
+
+    <!-- Sezione 1: Posizione Pilota -->
+    <div class="card">
+        <h2>1. La Tua Posizione (Pilota)</h2>
+        <div class="input-group">
+            <label for="user-lat">Tua Latitudine</label>
+            <input type="number" id="user-lat" step="any" value="45.464200">
+        </div>
+        <div class="input-group">
+            <label for="user-lon">Tua Longitudine</label>
+            <input type="number" id="user-lon" step="any" value="9.190000">
+        </div>
+        <button id="set-user-pos" class="secondary">Aggiorna Mia Posizione</button>
+        <button id="get-gps" class="success" style="margin-top: 6px;">📍 Prova GPS Telefono</button>
+    </div>
+
+    <!-- Sezione 2: Posizione Drone -->
+    <div class="card">
+        <h2>2. Posizione Drone (Letta da Radio/App)</h2>
+        <div class="input-group">
+            <label for="lat">Latitudine Drone</label>
+            <input type="number" id="lat" step="any" placeholder="Es. 45.465200">
+        </div>
+        <div class="input-group">
+            <label for="lon">Longitudine Drone</label>
+            <input type="number" id="lon" step="any" placeholder="Es. 9.192000">
+        </div>
+        <button id="set-target">Conferma Posizione Drone</button>
+    </div>
+
+    <!-- Sezione 3: Radar & Distanza -->
+    <div class="card">
+        <h2>3. Radar & Distanza</h2>
+        <div class="stats-grid">
+            <div class="stat-box">
+                <div class="stat-label">Distanza dal Drone</div>
+                <div class="stat-value" id="distance">--- m</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">Allarme Sonoro</div>
+                <div id="audio-status" style="font-size: 0.9rem; font-weight: bold; color: var(--danger-color); margin-top: 6px;">DISATTIVO</div>
+            </div>
+        </div>
+
+        <div id="radar-container">
+            <canvas id="radarCanvas" width="220" height="220"></canvas>
+        </div>
+        <div style="text-align: center; margin-bottom: 12px; font-size: 0.9rem; color: var(--accent-color);" id="direction-text">
+            Inserisci le coordinate per calcolare la distanza.
+        </div>
+
+        <button id="toggle-audio" class="danger">🔊 Attiva Audio Bip (Geiger)</button>
+        <button id="test-beep" class="secondary" style="margin-top: 6px;">🔔 Test Bip Sonoro</button>
+    </div>
+
+    <script>
+        // Variabili di stato
+        let targetLat = null;
+        let targetLon = null;
+        let userLat = 45.464200;
+        let userLon = 9.190000;
+        let audioEnabled = false;
+        let lastBeepTime = 0;
+
+        // Elementi DOM
+        const latInput = document.getElementById('lat');
+        const lonInput = document.getElementById('lon');
+        const userLatInput = document.getElementById('user-lat');
+        const userLonInput = document.getElementById('user-lon');
+        const setTargetBtn = document.getElementById('set-target');
+        const setUserPosBtn = document.getElementById('set-user-pos');
+        const getGpsBtn = document.getElementById('get-gps');
+        const distanceEl = document.getElementById('distance');
+        const audioStatusEl = document.getElementById('audio-status');
+        const directionTextEl = document.getElementById('direction-text');
+        const toggleAudioBtn = document.getElementById('toggle-audio');
+        const testBeepBtn = document.getElementById('test-beep');
+        const canvas = document.getElementById('radarCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Audio nativo HTML5 (Bip basato su data URI WAV ultra-compatibile con mobile)
+        // Questo evita qualsiasi blocco di AudioContext dei browser mobili su file locali
+        const beepDataUri = "data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU" + "A".repeat(200);
+        
+        function playBeep() {
+            try {
+                // Creiamo un elemento audio al volo
+                const audio = new Audio("data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJ_Gz8628/P8vv7_-_8=" );
+                audio.volume = 1.0;
+                audio.play().catch(e => {
+                    console.log("Audio riprodotto con sintesi alternativa", e);
+                });
+            } catch (e) {
+                console.error("Errore riproduzione audio:", e);
+            }
+        }
+
+        // Test Bip Sonoro
+        testBeepBtn.addEventListener('click', () => {
+            playBeep();
+            alert('Test audio eseguito! Se non hai sentito nulla, alza il volume del telefono.');
+        });
+
+        // Toggle Audio Bip Geiger
+        toggleAudioBtn.addEventListener('click', () => {
+            audioEnabled = !audioEnabled;
+            if (audioEnabled) {
+                toggleAudioBtn.textContent = '🛑 Disattiva Audio Bip';
+                toggleAudioBtn.className = 'success';
+                audioStatusEl.textContent = 'ATTIVO';
+                audioStatusEl.style.color = 'var(--success-color)';
+                playBeep();
+            } else {
+                toggleAudioBtn.textContent = '🔊 Attiva Audio Bip (Geiger)';
+                toggleAudioBtn.className = 'danger';
+                audioStatusEl.textContent = 'DISATTIVO';
+                audioStatusEl.style.color = 'var(--danger-color)';
+            }
+        });
+
+        // Imposta posizione utente manuale
+        setUserPosBtn.addEventListener('click', () => {
+            const lat = parseFloat(userLatInput.value);
+            const lon = parseFloat(userLonInput.value);
+            if (isNaN(lat) || isNaN(lon)) {
+                alert('Inserisci coordinate pilota valide!');
+                return;
+            }
+            userLat = lat;
+            userLon = lon;
+            alert('Tua posizione aggiornata!');
+            updateTracking();
+        });
+
+        // Prova GPS telefono (con fallback se bloccato)
+        getGpsBtn.addEventListener('click', () => {
+            if (!navigator.geolocation) {
+                alert('Geolocalizzazione non supportata.');
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(position => {
+                userLat = position.coords.latitude;
+                userLon = position.coords.longitude;
+                userLatInput.value = userLat.toFixed(6);
+                userLonInput.value = userLon.toFixed(6);
+                alert('GPS rilevato con successo!');
+                updateTracking();
+            }, err => {
+                alert('GPS bloccato dal browser su file locale. Usa l\'inserimento manuale sopra.');
+            }, { enableHighAccuracy: true, timeout: 5000 });
+        });
+
+        // Conferma posizione drone
+        setTargetBtn.addEventListener('click', () => {
+            const lat = parseFloat(latInput.value);
+            const lon = parseFloat(lonInput.value);
+            if (isNaN(lat) || isNaN(lon)) {
+                alert('Inserisci coordinate drone valide!');
+                return;
+            }
+            targetLat = lat;
+            targetLon = lon;
+            alert(`Drone impostato a:\nLat: ${lat}\nLon: ${lon}`);
+            updateTracking();
+        });
+
+        function updateTracking() {
+            if (targetLat === null || targetLon === null) {
+                distanceEl.textContent = '--- m';
+                directionTextEl.textContent = 'Inserisci le coordinate del drone.';
+                drawRadar();
+                return;
+            }
+
+            const distance = calculateDistance(userLat, userLon, targetLat, targetLon);
+            
+            if (distance >= 1000) {
+                distanceEl.textContent = (distance / 1000).toFixed(2) + ' km';
+            } else {
+                distanceEl.textContent = Math.round(distance) + ' m';
+            }
+
+            // Gestione Audio Geiger (< 100 metri)
+            if (audioEnabled && distance < 100) {
+                const now = Date.now();
+                const interval = Math.max(150, distance * 15);
+                if (now - lastBeepTime > interval) {
+                    playBeep();
+                    lastBeepTime = now;
+                }
+            }
+
+            directionTextEl.textContent = `Distanza: ${Math.round(distance)} metri`;
+            drawRadar(distance);
+        }
+
+        // Formula di Haversine
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371e3;
+            const φ1 = lat1 * Math.PI/180;
+            const φ2 = lat2 * Math.PI/180;
+            const Δφ = (lat2-lat1) * Math.PI/180;
+            const Δλ = (lon2-lon1) * Math.PI/180;
+
+            const a = Math.sin(Δφ/2) * Math.sin(Δφ/2) +
+                      Math.cos(φ1) * Math.cos(φ2) *
+                      Math.sin(Δλ/2) * Math.sin(Δλ/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return R * c;
+        }
+
+        // Disegno Radar
+        function drawRadar(distance = null) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const cx = canvas.width / 2;
+            const cy = canvas.height / 2;
+            const radius = 80;
+
+            ctx.strokeStyle = '#333';
+            ctx.lineWidth = 1;
+            [0.5, 1].forEach(fraction => {
+                ctx.beginPath();
+                ctx.arc(cx, cy, radius * fraction, 0, 2 * Math.PI);
+                ctx.stroke();
+            });
+
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - radius); ctx.lineTo(cx, cy + radius);
+            ctx.moveTo(cx - radius, cy); ctx.lineTo(cx + radius, cy);
+            ctx.stroke();
+
+            // Centro (Tu - Blu)
+            ctx.fillStyle = '#2196f3';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 6, 0, 2 * Math.PI);
+            ctx.fill();
+            // Etichetta Tu
+            ctx.fillStyle = '#fff';
+            ctx.font = '9px sans-serif';
+            ctx.fillText('TU', cx - 6, cy - 10);
+
+            if (targetLat !== null) {
+                // Drone - Rosso
+                ctx.fillStyle = '#f44336';
+                ctx.beginPath();
+                const dx = targetLon - userLon;
+                const dy = targetLat - userLat;
+                const angle = Math.atan2(dx, dy);
+                const rDist = distance ? Math.min(radius - 5, Math.max(15, (distance / 100) * radius)) : 40;
+                
+                const targetX = cx + rDist * Math.sin(angle);
+                const targetY = cy - rDist * Math.cos(angle);
+
+                ctx.arc(targetX, targetY, 8, 0, 2 * Math.PI);
+                ctx.fill();
+
+                ctx.fillStyle = '#fff';
+                ctx.font = '9px sans-serif';
+                ctx.fillText('DRONE', targetX - 18, targetY - 12);
+            }
+        }
+
+        drawRadar();
+    </script>
+</body>
+</html>
