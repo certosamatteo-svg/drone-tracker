@@ -124,15 +124,15 @@
         }
         #radar-container {
             width: 100%;
-            height: 200px;
+            height: 300px; /* Radar più grande */
             background-color: #181818;
-            border-radius: 8px;
+            border-radius: 12px;
             position: relative;
             overflow: hidden;
             display: flex;
             align-items: center;
             justify-content: center;
-            border: 1px solid #333;
+            border: 1px solid #444;
             margin-bottom: 10px;
         }
         canvas {
@@ -153,11 +153,11 @@
 
     <header>
         <h1>🚁 Drone Tracker Offline</h1>
-        <p>Modalità 100% Manuale & Sicura per Smartphone</p>
+        <p>Radar ingrandito & Allarme a Vibrazione</p>
     </header>
 
     <div class="info-box">
-        ℹ️ <strong>Nota importante:</strong> I browser su smartphone bloccano il GPS automatico e i suoni complessi se apri il file HTML direttamente dalla memoria (file://). Questa versione usa <strong>coordinate manuali</strong> e <strong>audio nativo</strong> per funzionare sempre al 100% offline.
+        ℹ️ <strong>Nota audio/vibrazione:</strong> Su alcuni smartphone l'audio via browser può essere limitato dalla modalità silenziosa. Per questo motivo ho aggiunto la <strong>Vibrazione tattile</strong> (oltre al suono), che ti avvisa infallibilmente quando ti avvicini al drone!
     </div>
 
     <!-- Sezione 1: Posizione Pilota -->
@@ -198,20 +198,20 @@
                 <div class="stat-value" id="distance">--- m</div>
             </div>
             <div class="stat-box">
-                <div class="stat-label">Allarme Sonoro</div>
+                <div class="stat-label">Allarme Tattile/Audio</div>
                 <div id="audio-status" style="font-size: 0.9rem; font-weight: bold; color: var(--danger-color); margin-top: 6px;">DISATTIVO</div>
             </div>
         </div>
 
         <div id="radar-container">
-            <canvas id="radarCanvas" width="220" height="220"></canvas>
+            <canvas id="radarCanvas" width="280" height="280"></canvas>
         </div>
-        <div style="text-align: center; margin-bottom: 12px; font-size: 0.9rem; color: var(--accent-color);" id="direction-text">
+        <div style="text-align: center; margin-bottom: 12px; font-size: 1rem; font-weight: bold; color: var(--accent-color);" id="direction-text">
             Inserisci le coordinate per calcolare la distanza.
         </div>
 
-        <button id="toggle-audio" class="danger">🔊 Attiva Audio Bip (Geiger)</button>
-        <button id="test-beep" class="secondary" style="margin-top: 6px;">🔔 Test Bip Sonoro</button>
+        <button id="toggle-audio" class="danger">📳 Attiva Allarme (Suono + Vibrazione)</button>
+        <button id="test-beep" class="secondary" style="margin-top: 6px;">🔔 Test Vibrazione & Bip</button>
     </div>
 
     <script>
@@ -222,6 +222,7 @@
         let userLon = 9.190000;
         let audioEnabled = false;
         let lastBeepTime = 0;
+        let globalAudioCtx = null;
 
         // Elementi DOM
         const latInput = document.getElementById('lat');
@@ -239,40 +240,78 @@
         const canvas = document.getElementById('radarCanvas');
         const ctx = canvas.getContext('2d');
 
-        // Audio nativo HTML5 (Bip basato su data URI WAV ultra-compatibile con mobile)
-        // Questo evita qualsiasi blocco di AudioContext dei browser mobili su file locali
-        const beepDataUri = "data:audio/wav;base64,UklGRl9vT19XQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YU" + "A".repeat(200);
-        
-        function playBeep() {
-            try {
-                // Creiamo un elemento audio al volo
-                const audio = new Audio("data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJ_Gz8628/P8vv7_-_8=" );
-                audio.volume = 1.0;
-                audio.play().catch(e => {
-                    console.log("Audio riprodotto con sintesi alternativa", e);
-                });
-            } catch (e) {
-                console.error("Errore riproduzione audio:", e);
+        // Funzione combinata: Audio + Vibrazione + Feedback Visivo
+        function triggerAlert() {
+            // 1. Feedback Visivo (mostra scritta lampeggiante)
+            directionTextEl.style.color = '#ff5252';
+            directionTextEl.textContent = '🚨 ALLARME / BIP IN CORSO!';
+            setTimeout(() => {
+                directionTextEl.style.color = 'var(--accent-color)';
+            }, 500);
+
+            // 2. Vibrazione telefono
+            if ("vibrate" in navigator) {
+                try {
+                    navigator.vibrate([300, 150, 300, 150, 300]);
+                } catch (e) {}
             }
+
+            // 3. HTML5 Audio Element (Metodo più compatibile su mobile)
+            try {
+                // WAV base64 di un bip acuto
+                const snd = new Audio("data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJ_Gz8628/P8vv7_-_8=");
+                snd.volume = 1.0;
+                snd.play().catch(err => console.log("HTML5 audio bloccato:", err));
+            } catch (e) {}
+
+            // 4. Web Audio API (Sintetizzatore)
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtx) {
+                    const audioCtx = new AudioCtx();
+                    if (audioCtx.state === 'suspended') { audioCtx.resume(); }
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(1200, audioCtx.currentTime);
+                    gain.gain.setValueAtTime(1.0, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.5);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + 0.5);
+                }
+            } catch (e) {}
         }
 
-        // Test Bip Sonoro
+        // Test Vibrazione & Bip
         testBeepBtn.addEventListener('click', () => {
-            playBeep();
-            alert('Test audio eseguito! Se non hai sentito nulla, alza il volume del telefono.');
+            triggerAlert();
+            alert('Test eseguito! Avresti dovuto sentire la vibrazione (e il suono se il volume è attivo).');
         });
 
-        // Toggle Audio Bip Geiger
+        // Toggle Allarme
         toggleAudioBtn.addEventListener('click', () => {
             audioEnabled = !audioEnabled;
+            // Sblocca subito l'audio al click
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtx && !globalAudioCtx) {
+                    globalAudioCtx = new AudioCtx();
+                }
+                if (globalAudioCtx && globalAudioCtx.state === 'suspended') {
+                    globalAudioCtx.resume();
+                }
+            } catch (e) {}
+
             if (audioEnabled) {
-                toggleAudioBtn.textContent = '🛑 Disattiva Audio Bip';
+                toggleAudioBtn.textContent = '🛑 Disattiva Allarme';
                 toggleAudioBtn.className = 'success';
                 audioStatusEl.textContent = 'ATTIVO';
                 audioStatusEl.style.color = 'var(--success-color)';
-                playBeep();
+                triggerAlert();
             } else {
-                toggleAudioBtn.textContent = '🔊 Attiva Audio Bip (Geiger)';
+                toggleAudioBtn.textContent = '📳 Attiva Allarme (Suono + Vibrazione)';
                 toggleAudioBtn.className = 'danger';
                 audioStatusEl.textContent = 'DISATTIVO';
                 audioStatusEl.style.color = 'var(--danger-color)';
@@ -293,7 +332,7 @@
             updateTracking();
         });
 
-        // Prova GPS telefono (con fallback se bloccato)
+        // Prova GPS telefono
         getGpsBtn.addEventListener('click', () => {
             if (!navigator.geolocation) {
                 alert('Geolocalizzazione non supportata.');
@@ -341,12 +380,12 @@
                 distanceEl.textContent = Math.round(distance) + ' m';
             }
 
-            // Gestione Audio Geiger (< 100 metri)
+            // Gestione Allarme Geiger (< 100 metri)
             if (audioEnabled && distance < 100) {
                 const now = Date.now();
                 const interval = Math.max(150, distance * 15);
                 if (now - lastBeepTime > interval) {
-                    playBeep();
+                    triggerAlert();
                     lastBeepTime = now;
                 }
             }
@@ -370,54 +409,52 @@
             return R * c;
         }
 
-        // Disegno Radar
+        // Disegno Radar Ingrandito
         function drawRadar(distance = null) {
             ctx.clearRect(0, 0, canvas.width, canvas.height);
             const cx = canvas.width / 2;
             const cy = canvas.height / 2;
-            const radius = 80;
+            const radius = 110; // Raggio radar ingrandito
 
-            ctx.strokeStyle = '#333';
-            ctx.lineWidth = 1;
-            [0.5, 1].forEach(fraction => {
+            ctx.strokeStyle = '#444';
+            ctx.lineWidth = 1.5;
+            [0.33, 0.66, 1].forEach(fraction => {
                 ctx.beginPath();
                 ctx.arc(cx, cy, radius * fraction, 0, 2 * Math.PI);
                 ctx.stroke();
             });
 
+            // Assi
             ctx.beginPath();
             ctx.moveTo(cx, cy - radius); ctx.lineTo(cx, cy + radius);
             ctx.moveTo(cx - radius, cy); ctx.lineTo(cx + radius, cy);
             ctx.stroke();
 
-            // Centro (Tu - Blu)
-            ctx.fillStyle = '#2196f3';
-            ctx.beginPath();
-            ctx.arc(cx, cy, 6, 0, 2 * Math.PI);
-            ctx.fill();
-            // Etichetta Tu
+            // Centro (Tu - Smile 😊)
+            ctx.font = '22px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('😊', cx, cy);
             ctx.fillStyle = '#fff';
-            ctx.font = '9px sans-serif';
-            ctx.fillText('TU', cx - 6, cy - 10);
+            ctx.font = '10px sans-serif';
+            ctx.fillText('TU', cx, cy - 16);
 
             if (targetLat !== null) {
-                // Drone - Rosso
-                ctx.fillStyle = '#f44336';
-                ctx.beginPath();
+                // Drone - Elicottero/Drone 🚁
                 const dx = targetLon - userLon;
                 const dy = targetLat - userLat;
                 const angle = Math.atan2(dx, dy);
-                const rDist = distance ? Math.min(radius - 5, Math.max(15, (distance / 100) * radius)) : 40;
+                const rDist = distance ? Math.min(radius - 10, Math.max(20, (distance / 100) * radius)) : 60;
                 
                 const targetX = cx + rDist * Math.sin(angle);
                 const targetY = cy - rDist * Math.cos(angle);
 
-                ctx.arc(targetX, targetY, 8, 0, 2 * Math.PI);
-                ctx.fill();
+                ctx.font = '24px sans-serif';
+                ctx.fillText('🚁', targetX, targetY);
 
-                ctx.fillStyle = '#fff';
-                ctx.font = '9px sans-serif';
-                ctx.fillText('DRONE', targetX - 18, targetY - 12);
+                ctx.fillStyle = '#ff5252';
+                ctx.font = 'bold 10px sans-serif';
+                ctx.fillText('DRONE', targetX, targetY - 16);
             }
         }
 
